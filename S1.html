@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>🌙</title>
+<style>
+  /* 行楷优先，逐级降级 */
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;
+    background:
+      radial-gradient(1200px 700px at 50% -10%, #241352 0%, rgba(36,19,82,0) 60%),
+      radial-gradient(900px 600px at 80% 100%, #2a0f3a 0%, rgba(42,15,58,0) 60%),
+      linear-gradient(#0b0920,#070514 45%,#04030c);
+    touch-action:none;user-select:none;-webkit-user-select:none;
+    font-family:"Xingkai SC","STXingkai","华文行楷","KaiTi","STKaiti",
+                "Microsoft YaHei","PingFang SC",sans-serif;}
+  canvas{position:fixed;inset:0;display:block;}
+
+  /* 逐句显示（打字机） */
+  #line{position:fixed;left:8%;right:8%;top:50%;transform:translateY(-50%);
+    text-align:center;font-weight:bold;color:#fff;letter-spacing:.12em;
+    opacity:0;pointer-events:none;z-index:5;
+    text-shadow:0 0 14px rgba(255,120,170,.55),0 0 40px rgba(255,77,109,.25);
+    white-space:nowrap;}
+  #line::after{content:'▍';color:rgba(255,220,235,.75);
+    text-shadow:0 0 10px rgba(255,160,200,.8);
+    animation:caret .85s step-end infinite;}
+  #line.done::after{content:'';}
+  @keyframes caret{0%,100%{opacity:1;}50%{opacity:0;}}
+  /* 全文 */
+  #full{position:fixed;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    pointer-events:none;z-index:5;}
+  #full div{opacity:0;color:#fff;letter-spacing:.1em;white-space:nowrap;
+    text-shadow:0 0 10px rgba(255,140,180,.4);}
+
+  /* 锁屏 */
+  #lock{position:fixed;inset:0;z-index:20;background:#000;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    transition:opacity .9s ease;}
+  #lock.hide{opacity:0;pointer-events:none;}
+  #moonBtn{background:none;border:0;padding:0;line-height:0;cursor:pointer;
+    transition:transform .5s ease;animation:moonPulse 3s ease-in-out infinite;}
+  #lock.open #moonBtn{transform:translateY(-30px);}
+  @keyframes moonPulse{
+    0%,100%{filter:drop-shadow(0 0 3px rgba(247,232,176,.25));}
+    50%{filter:drop-shadow(0 0 12px rgba(247,232,176,.85));}}
+  #keyLine{margin-top:34px;opacity:0;visibility:hidden;
+    transition:opacity .5s ease,visibility .5s ease;}
+  #lock.open #keyLine{opacity:1;visibility:visible;}
+  #keyInput{width:min(300px,72vw);background:transparent;border:0;outline:0;
+    border-bottom:1.5px solid rgba(247,232,176,.5);
+    color:#f7e8b0;font-size:18px;letter-spacing:3px;text-align:center;
+    padding:10px 4px;caret-color:#f7e8b0;font-family:inherit;
+    animation:lineGlow 2.6s ease-in-out infinite;}
+  @keyframes lineGlow{
+    0%,100%{box-shadow:0 10px 20px -12px rgba(247,232,176,.25),
+      0 1px 0 rgba(247,232,176,.4);}
+    50%{box-shadow:0 12px 26px -10px rgba(247,232,176,.75),
+      0 1px 0 rgba(247,232,176,.9);}}
+  .shake{animation:shake .45s ease;}
+  @keyframes shake{
+    0%,100%{transform:translateX(0);}
+    20%{transform:translateX(-8px);}40%{transform:translateX(6px);}
+    60%{transform:translateX(-4px);}80%{transform:translateX(3px);}}
+
+  /* 音乐开关 */
+  #musicBtn{position:fixed;right:14px;bottom:14px;z-index:15;
+    width:40px;height:40px;border-radius:50%;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,190,215,.3);
+    color:#ffb3c6;font-size:17px;line-height:1;cursor:pointer;
+    display:none;align-items:center;justify-content:center;
+    backdrop-filter:blur(3px);}
+  #musicBtn.on{display:flex;}
+  #musicBtn.off{color:rgba(255,179,198,.35);}
+</style>
+</head>
+<body>
+
+<canvas id="sky"></canvas>
+
+<div id="line"></div>
+<div id="full"></div>
+
+<div id="lock">
+  <button id="moonBtn" aria-label="moon">
+    <!-- 月牙🌙：淡黄填充+描边，弯月曲线 -->
+    <svg viewBox="0 0 48 48" width="68" height="68" fill="none">
+      <defs>
+        <linearGradient id="mg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#fdf3cf"/>
+          <stop offset="1" stop-color="#f0d98a"/>
+        </linearGradient>
+      </defs>
+      <g transform="translate(24 25) scale(1.75) translate(-11.6 -12.2)">
+        <path d="M21 12.79 A9 9 0 1 1 11.21 3 A7 7 0 0 0 21 12.79 Z"
+              fill="url(#mg)" stroke="#f7e8b0" stroke-width="1.2"
+              stroke-linejoin="round"/>
+      </g>
+      <path d="M36 9 v5 M33.5 11.5 h5" stroke="#f7e8b0" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M41 20 v4 M39 22 h4" stroke="#f7e8b0" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <div id="keyLine">
+    <input id="keyInput" maxlength="24" spellcheck="false" autocomplete="off" enterkeyhint="go" />
+  </div>
+</div>
+
+<button id="musicBtn" aria-label="music">♪</button>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ================= 配置区 ================= */
+  const LINES = [
+    "有时候，嘴巴是笨的",
+    "说不出撩拨情绪的甜言蜜语",
+    "那是因为",
+    "对你，只有一片赤诚",
+    "不肯耍心眼",
+    "笨拙学几句情话",
+    "是盼你能够开心",
+    "用心在你身上",
+    "因为喜欢你",
+    "所以我承认 我想见你",
+    "因为爱自己",
+    "所以期待这份心思被接住",
+    "而不是应付",
+    "你若想我",
+    "我们见面",
+    "那是圆满",
+    "你不想我",
+    "我不会出现",
+    "这是我爱你的方式",
+    "也是我爱自己的底线",
+    "我不做那个需要你挤出时间来应付的人",
+    "我的时间和想念也很珍贵"
+  ];
+  /* 钥匙哈希：hashStr("happy") = 261099687（已修正；输入忽略大小写和空格） */
+  const KEY_HASHES = [261099687];
+  /* 同目录的 music.mp3 */
+  const AUDIO_SRC = 'music.mp3';
+  /* 打字机节奏 */
+  const CHAR_DUR  = 0.16;
+  const HOLD      = 1.4;
+  const FADE_OUT  = 0.5;
+  const GAP       = 0.5;
+  const FULL_STAGGER = 0.12;
+
+  /* ================= 工具 ================= */
+  const TAU = Math.PI * 2;
+  const rnd   = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const easeOutQuad = x => 1 - (1 - x) * (1 - x);
+  const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+  function hashStr(str) {
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) h = (h * 33 + str.charCodeAt(i)) >>> 0;
+    return h >>> 0;
+  }
+  window.hashStr = hashStr;
+
+  /* ================= 调色板与精灵 ================= */
+  const SKY_COLORS = [
+    [255,215,110],[255,233,168],[127,231,255],[159,216,255],
+    [168,255,208],[201,168,255],[255,158,203],[255,157,122],[255,255,255]
+  ];
+  const ACCENTS = [[255,215,110],[127,231,255],[255,255,255]];
+  const css = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+  const cvs = document.getElementById('sky');
+  const ctx = cvs.getContext('2d');
+  const spriteCache = {};
+  function getSprite(type, c) {
+    const key = type + '|' + c.join(',');
+    let sp = spriteCache[key];
+    if (sp) return sp;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    const hr = type === 'dot' ? 16 : 30;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, hr);
+    grad.addColorStop(0, css(c, 0.5));
+    grad.addColorStop(0.5, css(c, 0.13));
+    grad.addColorStop(1, css(c, 0));
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(32, 32, hr, 0, TAU); g.fill();
+    g.fillStyle = g.strokeStyle = css(c, 1);
+    g.shadowColor = css(c, 0.9);
+    g.shadowBlur = 8;
+    g.lineJoin = 'round';
+    if (type === 'dot') {
+      g.beginPath(); g.arc(32, 32, 6, 0, TAU); g.fill();
+    } else if (type === 'spark4') {
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(32, 20); g.quadraticCurveTo(32, 32, 44, 32);
+      g.quadraticCurveTo(32, 32, 32, 44);
+      g.quadraticCurveTo(32, 32, 20, 32);
+      g.quadraticCurveTo(32, 32, 32, 20);
+      g.closePath(); g.fill(); g.stroke();
+    } else {
+      g.lineWidth = 1.1;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 5.4 : 12;
+        const px = 32 + Math.cos(ang) * rr, py = 32 + Math.sin(ang) * rr;
+        i ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.closePath(); g.fill(); g.stroke();
+    }
+    sp = { cv, base: type === 'dot' ? 6 : 12 };
+    spriteCache[key] = sp;
+    return sp;
+  }
+  function blit(type, c, x, y, R, a) {
+    if (a <= 0.02 || R <= 0.3) return;
+    const sp = getSprite(type, c), w = 64 * R / sp.base;
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.drawImage(sp.cv, x - w / 2, y - w / 2, w, w);
+  }
+
+  /* ================= 状态 ================= */
+  let W, H, DPR, cx, cy, maxDim;
+  let skyStars = [], flyers = [], sparks = [], blings = [], meteors = [];
+  let unlocked = false, t0 = 0;
+  let lineIdxShown = -1, charsShown = -1, fullBuilt = false, skipFull = false, skipAt = 0;
+  let lineFont = 24, fullFont = 16;
+  let nextMeteorAt = 0, nextBlingAt = 0;
+  const GATHER_END = 1.6, BURST_DUR = 0.4, LINES_START = 2.2;
+
+  const lineEl = document.getElementById('line');
+  const fullEl = document.getElementById('full');
+  const FONT = '"Xingkai SC","STXingkai","华文行楷","KaiTi","STKaiti",sans-serif';
+
+  /* ================= 每行时间表（打字机） ================= */
+  const lineStarts = [];
+  const lineTypeDur = [];
+  {
+    let acc = LINES_START;
+    for (let i = 0; i < LINES.length; i++) {
+      lineStarts[i] = acc;
+      lineTypeDur[i] = LINES[i].length * CHAR_DUR;
+      acc += lineTypeDur[i] + HOLD + FADE_OUT + GAP;
+    }
+    var LINES_END = acc;
+  }
+
+  /* ================= 布局（自适应） ================= */
+  function layoutText() {
+    ctx.font = 'bold 100px ' + FONT;
+    let maxW = 0;
+    for (const s of LINES) maxW = Math.max(maxW, ctx.measureText(s).width);
+    lineFont = clamp((W * 0.84) / (maxW / 100 + 0.12), 15, 44);
+
+    const n = LINES.length;
+    ctx.font = '100px ' + FONT;
+    const wAvail = W * 0.88, hAvail = H * 0.9;
+    const byW = wAvail / (maxW / 100 + 0.1);
+    const byH = hAvail / (n * 1.7);
+    fullFont = clamp(Math.min(byW, byH), 8, 26);
+    fullBuilt = false; skipFull = false;
+    fullEl.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement('div');
+      d.textContent = LINES[i];
+      d.style.fontSize = fullFont + 'px';
+      d.style.lineHeight = 1.7;
+      d.style.fontWeight = i === n - 1 ? 'bold' : 'normal';
+      fullEl.appendChild(d);
+    }
+  }
+
+  function buildSky() {
+    skyStars = [];
+    const n = Math.round(W * H / 6500);
+    for (let i = 0; i < n; i++) {
+      const r = Math.random();
+      skyStars.push({
+        x: Math.random() * W, y: Math.random() * H,
+        type: r < 0.55 ? 'dot' : r < 0.85 ? 'spark4' : 'star5',
+        c: SKY_COLORS[(Math.random() * SKY_COLORS.length) | 0],
+        size: r < 0.55 ? rnd(0.6, 1.6) : r < 0.85 ? rnd(1.6, 3.2) : rnd(2, 3.8),
+        a: rnd(0.3, 0.9), sp: rnd(0.5, 1.8), ph: rnd(0, TAU),
+        vx: rnd(-3, 3), vy: rnd(-10, -3)
+      });
+    }
+  }
+
+  function buildFlyers() {
+    flyers = [];
+    for (let i = 0; i < 220; i++) {
+      const ang = Math.random() * TAU, R0 = rnd(0.5, 0.85) * maxDim;
+      const dir = Math.random() * TAU;
+      flyers.push({
+        sx: cx + Math.cos(ang) * R0, sy: cy + Math.sin(ang) * R0,
+        delay: rnd(0, 0.6),
+        type: Math.random() < 0.7 ? 'spark4' : 'dot',
+        c: SKY_COLORS[(Math.random() * SKY_COLORS.length) | 0],
+        size: rnd(1.3, 3.0),
+        bx: Math.cos(dir), by: Math.sin(dir), Rb: rnd(0.22, 0.5) * maxDim
+      });
+    }
+  }
+
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    maxDim = Math.max(W, H);
+    cvs.width = W * DPR; cvs.height = H * DPR;
+    cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cx = W / 2; cy = H / 2;
+    buildSky();
+    layoutText();
+    if (unlocked && performance.now() - t0 < 1500) buildFlyers();
+  }
+
+  /* ================= 汇聚→迸散（开场） ================= */
+  function drawGather(now, pt) {
+    let glowA = 0;
+    if (pt < GATHER_END) glowA = 0.55 * clamp(pt / GATHER_END, 0, 1);
+    else if (pt < GATHER_END + BURST_DUR)
+      glowA = 0.85 * (1 - (pt - GATHER_END) / BURST_DUR);
+    if (glowA > 0) {
+      const r = (pt < GATHER_END ? 40 + 120 * (pt / GATHER_END) : 180) * (0.5 + 0.5 * glowA);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, `rgba(255,220,235,${glowA})`);
+      g.addColorStop(0.4, `rgba(255,120,170,${glowA * 0.35})`);
+      g.addColorStop(1, 'rgba(255,120,170,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+    }
+    if (pt >= GATHER_END && pt < GATHER_END + 0.6) {
+      const q = (pt - GATHER_END) / 0.6;
+      ctx.save();
+      ctx.globalAlpha = 0.6 * (1 - q);
+      ctx.strokeStyle = 'rgba(255,200,225,.9)';
+      ctx.shadowColor = '#ff7ab0'; ctx.shadowBlur = 20;
+      ctx.lineWidth = 2.5 * (1 - q) + 0.5;
+      ctx.beginPath(); ctx.arc(cx, cy, 20 + q * maxDim * 0.4, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    if (pt >= GATHER_END + BURST_DUR) return;
+    for (const f of flyers) {
+      if (pt < GATHER_END) {
+        const p = clamp((pt - f.delay) / 1.2, 0, 1);
+        const e = p * p * p;
+        blit(f.type, f.c,
+          f.sx + (cx - f.sx) * e, f.sy + (cy - f.sy) * e,
+          f.size, 0.25 + 0.75 * p);
+      } else {
+        const q = (pt - GATHER_END) / BURST_DUR;
+        const d = f.Rb * easeOutQuad(q);
+        blit(f.type, f.c, cx + f.bx * d, cy + f.by * d, f.size * (1 - q * 0.6), 1 - q);
+      }
+    }
+  }
+
+  /* ================= 文字阶段（打字机） ================= */
+  function updateText(now, pt) {
+    const n = LINES.length;
+    const fullStart = skipFull ? skipAt : LINES_END;
+
+    if (pt < LINES_START) { lineEl.style.opacity = 0; return; }
+
+    if (pt < fullStart) {
+      let idx = -1, local = 0;
+      for (let i = 0; i < n; i++) {
+        if (pt < lineStarts[i] + lineTypeDur[i] + HOLD + FADE_OUT + GAP) {
+          idx = i; local = pt - lineStarts[i]; break;
+        }
+      }
+      if (idx < 0) { lineEl.style.opacity = 0; return; }
+
+      const typeDur = lineTypeDur[idx];
+      if (local < typeDur) {
+        const chars = Math.min(LINES[idx].length,
+                               Math.floor(local / CHAR_DUR) + 1);
+        if (lineIdxShown !== idx || charsShown !== chars) {
+          lineIdxShown = idx; charsShown = chars;
+          lineEl.textContent = LINES[idx].slice(0, chars);
+          lineEl.style.fontSize = lineFont + 'px';
+          lineEl.classList.remove('done');
+        }
+        lineEl.style.opacity = 1;
+        return;
+      }
+      if (lineIdxShown !== idx || charsShown !== -1) {
+        lineIdxShown = idx; charsShown = -1;
+        lineEl.textContent = LINES[idx];
+        lineEl.style.fontSize = lineFont + 'px';
+        lineEl.classList.add('done');
+      }
+      const aOut = 1 - smooth((local - typeDur - HOLD) / FADE_OUT);
+      lineEl.style.opacity = aOut.toFixed(3);
+      return;
+    }
+
+    lineEl.style.opacity = 0;
+    const t2 = pt - fullStart;
+    const kids = fullEl.children;
+    for (let i = 0; i < kids.length; i++) {
+      const a = smooth((t2 - i * FULL_STAGGER) / 0.9);
+      kids[i].style.opacity = a.toFixed(3);
+      kids[i].style.transform = `translateY(${((1 - a) * 10).toFixed(1)}px)`;
+    }
+    if (now >= nextBlingAt) {
+      blings.push({
+        x: rnd(W * 0.18, W * 0.82), y: rnd(H * 0.22, H * 0.78),
+        born: now, dur: rnd(0.55, 0.9), size: rnd(3.5, 7),
+        c: Math.random() < 0.4 ? ACCENTS[(Math.random() * 3) | 0]
+           : SKY_COLORS[(Math.random() * SKY_COLORS.length) | 0]
+      });
+      if (blings.length > 30) blings.shift();
+      nextBlingAt = now + rnd(260, 520);
+    }
+  }
+
+  function updateBlings(now) {
+    for (let i = blings.length - 1; i >= 0; i--) {
+      const b = blings[i], age = (now - b.born) / 1000;
+      if (age > b.dur) { blings.splice(i, 1); continue; }
+      const pop  = clamp(age / 0.12, 0, 1);
+      const fade = clamp((age - 0.12) / (b.dur - 0.12), 0, 1);
+      blit('spark4', b.c, b.x, b.y, b.size * (0.5 + 0.5 * pop), 0.85 * pop * (1 - fade));
+    }
+  }
+
+  /* ================= 流星 ================= */
+  function updateMeteors(now) {
+    if (now >= nextMeteorAt) {
+      const cluster = Math.random() < 0.4;
+      const n = cluster ? 3 + ((Math.random() * 3) | 0) : 1;
+      for (let i = 0; i < n; i++) {
+        meteors.push({
+          born: now + (cluster ? i * rnd(80, 200) : 0),
+          x: rnd(0.05, 0.95) * W, y: rnd(-0.05, 0.2) * H,
+          ang: rnd(100, 125) * Math.PI / 180, spd: rnd(450, 750),
+          len: rnd(80, 160), dur: rnd(0.7, 1.2)
+        });
+      }
+      nextMeteorAt = now + (cluster ? rnd(3200, 5200) : rnd(1500, 3800));
+    }
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i];
+      if (now < m.born) continue;
+      const age = (now - m.born) / 1000;
+      if (age > m.dur) { meteors.splice(i, 1); continue; }
+      const a = Math.sin(age / m.dur * Math.PI);
+      const dx = Math.cos(m.ang), dy = Math.sin(m.ang);
+      const x = m.x + dx * m.spd * age, y = m.y + dy * m.spd * age;
+      const g = ctx.createLinearGradient(x, y, x - dx * m.len, y - dy * m.len);
+      g.addColorStop(0, `rgba(255,255,255,${0.9 * a})`);
+      g.addColorStop(0.3, `rgba(255,180,210,${0.5 * a})`);
+      g.addColorStop(1, 'rgba(255,150,190,0)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx * m.len, y - dy * m.len); ctx.stroke();
+      blit('dot', [255, 255, 255], x, y, 2.2, a);
+    }
+  }
+
+  /* ================= 主循环 ================= */
+  function frame(now) {
+    const t = now / 1000;
+    const pt = unlocked ? (now - t0) / 1000 : -1;
+    ctx.clearRect(0, 0, W, H);
+
+    for (const st of skyStars) {
+      st.x += st.vx / 60; st.y += st.vy / 60;
+      if (st.y < -20) { st.y = H + 20; st.x = Math.random() * W; }
+      if (st.x < -20) st.x = W + 20;
+      if (st.x > W + 20) st.x = -20;
+      const tw = 0.6 + 0.4 * Math.sin(t * st.sp + st.ph);
+      blit(st.type, st.c, st.x, st.y, st.size, st.a * tw);
+    }
+
+    updateMeteors(now);
+
+    if (pt >= 0) {
+      drawGather(now, pt);
+      updateText(now, pt);
+    }
+    updateBlings(now);
+
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s2 = sparks[i], age = (now - s2.born) / 1000;
+      if (age > 0.9) { sparks.splice(i, 1); continue; }
+      blit(s2.type, s2.c,
+        s2.x + s2.vx * age, s2.y + s2.vy * age, s2.size, 1 - age / 0.9);
+    }
+
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  /* ================= 音乐：直接播放 music.mp3 ================= */
+  let musicOn = true, musicStarted = false;
+  let audioEl = null;
+  const musicBtn = document.getElementById('musicBtn');
+
+  function startMusic() {
+    if (musicStarted) return;
+    musicStarted = true;
+    audioEl = new Audio(AUDIO_SRC);
+    audioEl.loop = true;
+    audioEl.volume = 0.65;
+    audioEl.addEventListener('error', () => {
+      musicBtn.classList.remove('on');
+    }, { once: true });
+    audioEl.play().catch(() => {});
+    musicBtn.classList.add('on');
+  }
+
+  musicBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    musicOn = !musicOn;
+    musicBtn.classList.toggle('off', !musicOn);
+    if (audioEl) {
+      if (musicOn) audioEl.play().catch(() => {});
+      else audioEl.pause();
+    }
+  });
+
+  /* ================= 锁屏 ================= */
+  const lockEl   = document.getElementById('lock');
+  const moonBtn  = document.getElementById('moonBtn');
+  const keyLine  = document.getElementById('keyLine');
+  const keyInput = document.getElementById('keyInput');
+
+  const norm = s => s.trim().toLowerCase().replace(/\s+/g, '');
+  function shakeLine() {
+    keyLine.classList.remove('shake');
+    void keyLine.offsetWidth;
+    keyLine.classList.add('shake');
+  }
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    t0 = performance.now();
+    buildFlyers();
+    lockEl.classList.add('hide');
+    keyInput.blur();
+    startMusic();
+  }
+  function tryKey() {
+    const v = norm(keyInput.value);
+    if (!v) { shakeLine(); return; }
+    if (KEY_HASHES.includes(hashStr(v))) unlock();
+    else { shakeLine(); keyInput.value = ''; }
+  }
+
+  moonBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (lockEl.classList.contains('open')) { keyInput.focus(); return; }
+    lockEl.classList.add('open');
+    setTimeout(() => keyInput.focus(), 80);
+  });
+  keyInput.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') { e.preventDefault(); tryKey(); }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      lockEl.classList.remove('open');
+      keyInput.value = '';
+      keyInput.blur();
+    }
+  });
+
+  cvs.addEventListener('click', e => {
+    if (!unlocked) return;
+    const pt = (performance.now() - t0) / 1000;
+    if (pt >= LINES_START && pt < LINES_END && !skipFull) {
+      skipFull = true;
+      skipAt = pt;
+      return;
+    }
+    const x = e.clientX, y = e.clientY;
+    for (let i = 0; i < 5; i++) {
+      const ang = Math.random() * TAU, sp = rnd(15, 50);
+      sparks.push({
+        x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+        born: performance.now(),
+        type: Math.random() < 0.6 ? 'spark4' : 'star5',
+        c: SKY_COLORS[(Math.random() * SKY_COLORS.length) | 0],
+        size: rnd(2.5, 5.5)
+      });
+    }
+  });
+
+  /* ================= 启动 ================= */
+  resize();
+  window.addEventListener('resize', resize);
+  requestAnimationFrame(frame);
+
+  /* 链接末尾 #happy 自动解锁 */
+  const hsh = norm(decodeURIComponent((location.hash || '').slice(1)));
+  if (hsh && KEY_HASHES.includes(hashStr(hsh))) {
+    lockEl.classList.add('hide');
+    setTimeout(unlock, 500);
+  }
+})();
+</script>
+</body>
+</html>
