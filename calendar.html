@@ -29,10 +29,9 @@
     object-position: center;
     z-index: 1;
     display: block;
-    opacity: 0;
-    transition: opacity .3s ease;
+    opacity: 1;
+    transition: opacity .2s ease;
   }
-  #photo.ready { opacity: 1; }
 
   .nav {
     position: fixed; left: 0; right: 0; bottom: 0;
@@ -133,9 +132,28 @@
   <audio id="ambience" src="bird.mp3" loop preload="auto" playsinline></audio>
 
 <script>
+/* ================= 环境检测 ================= */
+const UA = navigator.userAgent;
+const isWeChat = /MicroMessenger/i.test(UA);
+const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(UA);
+
+/* ================= 资源路径 =================
+   图片放在 images/ 下，同名 webp 和 jpg 各一份：
+     images/2026-12-23.webp
+     images/2026-12-23.jpg
+     images/default.jpg
+   若改用 CDN，只需改 IMAGE_DIR 为 jsDelivr 前缀。
+============================================= */
 const IMAGE_DIR = 'images/';
-const EXT = '.jpg';
+const WEBP_EXT = '.webp';
+const JPG_EXT  = '.jpg';
 const FALLBACK = 'images/default.jpg';
+
+/* 内联 SVG 占位：同步、零请求，避免初始黑屏 */
+const PLACEHOLDER = 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">' +
+  '<rect width="10" height="10" fill="#000"/></svg>'
+);
 
 /* ================= 日期逻辑 ================= */
 function getDateStr() {
@@ -153,23 +171,44 @@ function shiftDate(dateStr, days) {
 function show() {
   const ds = getDateStr();
   const img = document.getElementById('photo');
-  img.classList.remove('ready');
 
-  const src = `${IMAGE_DIR}${ds}${EXT}`;
+  // 同步占位，先不黑屏
+  img.src = PLACEHOLDER;
 
-  img.onload = async () => {
+  // 800ms 后高清仍未到，先用 default 占位
+  let hiLoaded = false;
+  const placeholderTimer = setTimeout(() => {
+    if (!hiLoaded) img.src = FALLBACK;
+  }, 800);
+
+  // 预加载高清：webp → jpg → default
+  const hi = new Image();
+  hi.decoding = 'async';
+  if ('fetchPriority' in hi) hi.fetchPriority = 'high';
+
+  let triedJpg = false;
+
+  hi.onload = async () => {
+    hiLoaded = true;
+    clearTimeout(placeholderTimer);
     try {
-      if (img.decode) await img.decode();
+      if (hi.decode) await hi.decode();
     } catch (e) {}
-    img.classList.add('ready');
+    img.src = hi.src;
   };
 
-  img.onerror = () => {
-    img.onerror = null;
-    img.src = FALLBACK;
+  hi.onerror = () => {
+    if (!triedJpg) {
+      triedJpg = true;
+      hi.src = `${IMAGE_DIR}${ds}${JPG_EXT}`;
+    } else {
+      hiLoaded = true;
+      clearTimeout(placeholderTimer);
+      img.src = FALLBACK;
+    }
   };
 
-  img.src = src;
+  hi.src = `${IMAGE_DIR}${ds}${WEBP_EXT}`;
 
   const url = d => `?date=${d}`;
   document.getElementById('prev').href  = url(shiftDate(ds, -1));
@@ -183,8 +222,11 @@ const cv  = document.getElementById('stars');
 const ctx = cv.getContext('2d');
 let W = 0, H = 0;
 
+/* 移动端/微信降低 DPR 上限，减轻合成压力 */
+const DPR_MAX = isMobile ? 1.25 : 1.5;
+
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);
   W = window.innerWidth;
   H = window.innerHeight;
   cv.width  = W * dpr;
@@ -196,6 +238,10 @@ addEventListener('resize', resize);
 
 const stars = [];
 let nextSpawn = performance.now() + 1200;
+
+/* 微信环境降低生成频率 */
+const SPAWN_MIN = isWeChat ? 2500 : 1500;
+const SPAWN_MAX = isWeChat ? 6000 : 5000;
 
 const DIR_X = -0.86, DIR_Y = 0.50;
 
@@ -211,7 +257,7 @@ function spawn(now) {
     t: 0,
     lifeMax
   });
-  nextSpawn = now + 1500 + Math.random() * 3500;
+  nextSpawn = now + SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
 }
 
 let last = performance.now();
