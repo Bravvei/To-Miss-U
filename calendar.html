@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日日历</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 16px; text-align: center; }
+  #photo { width: 100%; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  #date { font-size: 20px; margin: 18px 0 12px; letter-spacing: 2px; }
+  .nav { margin-top: 16px; }
+  .nav a { color: #8ab4f8; margin: 0 10px; text-decoration: none; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="date"></div>
+    <img id="photo" alt="每日日历">
+    <div class="nav">
+      <a id="prev" href="#">前一天</a>
+      <a id="today" href="#">回到今天</a>
+      <a id="next" href="#">后一天</a>
+    </div>
+  </div>
+
+<script>
+const IMAGE_DIR = 'images/';   // 照片目录
+const EXT = '.jpg';            // 统一后缀
+const FALLBACK = 'images/default.jpg';
+
+// 获取日期：优先用 URL 参数 ?date=2026-12-23（跳转时指定），
+// 否则用“北京时间”的当天日期（避免海外访客时区导致日期错位）
+function getDateStr() {
+  const q = new URLSearchParams(location.search).get('date');
+  if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
+  // 按北京时间取当天
+  return new Date(Date.now() + 8 * 3600 * 1000)
+         .toISOString().slice(0, 10);
+}
+
+function shiftDate(dateStr, days) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function show() {
+  const ds = getDateStr();
+  document.getElementById('date').textContent = ds;
+  const img = document.getElementById('photo');
+
+  // 加当天图；加时间戳参数防止 CDN 缓存旧图
+  img.onerror = () => { img.onerror = null; img.src = FALLBACK + '?t=' + Date.now(); };
+  img.src = `${IMAGE_DIR}${ds}${EXT}?t=${Date.now()}`;
+
+  // 导航链接
+  const url = d => `?date=${d}`;
+  document.getElementById('prev').href  = url(shiftDate(ds, -1));
+  document.getElementById('today').href = location.pathname;
+  document.getElementById('next').href  = url(shiftDate(ds, +1));
+}
+
+show();
+</script>
+</body>
+</html>
