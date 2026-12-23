@@ -27,7 +27,7 @@
   #photo {
     position: fixed; inset: 0;
     width: 100%; height: 100%;
-    object-fit: contain;              /* 关键：contain = 完整不裁切 */
+    object-fit: contain;              /* contain = 完整不裁切 */
     object-position: center;
     z-index: 1;
     display: block;
@@ -36,7 +36,7 @@
   }
   #photo.ready { opacity: 1; }
 
-  /* ---------- 底部导航：退回简洁文字链接 ---------- */
+  /* ---------- 底部导航：简洁文字链接 ---------- */
   .nav {
     position: fixed; left: 0; right: 0; bottom: 0;
     z-index: 5;
@@ -58,7 +58,7 @@
   .nav a:hover { opacity: 1; }
   .nav a:active { opacity: .5; }
 
-  /* ---------- 右上角小音乐图标：低调 ---------- */
+  /* ---------- 右上角小音乐图标 ---------- */
   #soundBtn {
     position: fixed;
     top: calc(14px + env(safe-area-inset-top));
@@ -84,7 +84,7 @@
     color: #d6ecd9;
     background: rgba(0,0,0,.42);
   }
-  /* 关闭状态：给音符加一道斜杠 */
+  /* 关闭状态：给音符加一道斜杠（纯视觉，不参与点击） */
   #soundBtn::after {
     content: "";
     position: absolute;
@@ -94,8 +94,32 @@
     transform: rotate(-45deg);
     opacity: 0;
     transition: opacity .2s;
+    pointer-events: none;
   }
   #soundBtn.off::after { opacity: .9; }
+
+  /* 出错提示条：小而安静 */
+  #soundTip {
+    position: fixed;
+    top: calc(58px + env(safe-area-inset-top));
+    right: 14px;
+    z-index: 10;
+    max-width: 230px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(0,0,0,.55);
+    color: #ffb4b4;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-line;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity .25s, transform .25s;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  #soundTip.show { opacity: 1; transform: translateY(0); }
 </style>
 </head>
 <body>
@@ -111,14 +135,14 @@
     <a id="next"  href="#">后一天</a>
   </nav>
 
-  <audio id="ambience" src="audio/bird.mp3" loop preload="auto"></audio>
+  <audio id="ambience" src="audio/bird.mp3" loop preload="auto" playsinline></audio>
 
 <script>
 const IMAGE_DIR = 'images/';
 const EXT = '.jpg';
 const FALLBACK = 'images/default.jpg';
 
-/* ================= 日期逻辑（保持原有） ================= */
+/* ================= 日期逻辑 ================= */
 function getDateStr() {
   const q = new URLSearchParams(location.search).get('date');
   if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
@@ -142,7 +166,7 @@ function show() {
   const url = d => `?date=${d}`;
   document.getElementById('prev').href  = url(shiftDate(ds, -1));
   document.getElementById('today').href = location.pathname;
-  document.getElementById('next').href  = url(shiftDate(ds, +1));
+  document.getElementById('next').href = url(shiftDate(ds, +1));
 }
 show();
 
@@ -163,24 +187,22 @@ resize();
 addEventListener('resize', resize);
 
 const stars = [];
-let nextSpawn = performance.now() + 1200;   // 首颗来得快一点
+let nextSpawn = performance.now() + 1200;
 
-// 方向：右上 → 左下
-const DIR_X = -0.86, DIR_Y = 0.50;
+const DIR_X = -0.86, DIR_Y = 0.50;   // 右上 → 左下
 
 function spawn(now) {
-  const speed   = 220 + Math.random() * 240;          // px/s
-  const lifeMax = 1.4 + Math.random() * 1.0;          // 秒
+  const speed   = 220 + Math.random() * 240;
+  const lifeMax = 1.4 + Math.random() * 1.0;
   stars.push({
     x: W * (0.55 + Math.random() * 0.5),
     y: -30 - Math.random() * 90,
     vx: DIR_X * speed,
     vy: DIR_Y * speed,
-    len: 45 + Math.random() * 55,                      // 尾巴长度
+    len: 45 + Math.random() * 55,
     t: 0,
     lifeMax
   });
-  // 下一颗间隔 1.5 ~ 5 秒，偶尔出现
   nextSpawn = now + 1500 + Math.random() * 3500;
 }
 
@@ -202,18 +224,16 @@ function frame(now) {
     const p = s.t / s.lifeMax;
     if (p >= 1 || s.y > H + 80 || s.x < -100) { stars.splice(i, 1); continue; }
 
-    // 淡入淡出，整体亮度不高，保持低调
     const a = Math.sin(Math.PI * p) * 0.85;
 
-    // 尾巴方向 = 运动反方向
     const nx = -DIR_X, ny = -DIR_Y;
     const tx = s.x + nx * s.len;
     const ty = s.y + ny * s.len;
 
     const g = ctx.createLinearGradient(s.x, s.y, tx, ty);
-    g.addColorStop(0, `rgba(255,255,255,${a})`);
+    g.addColorStop(0,    `rgba(255,255,255,${a})`);
     g.addColorStop(0.35, `rgba(190,220,255,${a * 0.45})`);
-    g.addColorStop(1, 'rgba(190,220,255,0)');
+    g.addColorStop(1,    'rgba(190,220,255,0)');
 
     ctx.strokeStyle = g;
     ctx.lineWidth = 1.4;
@@ -223,7 +243,6 @@ function frame(now) {
     ctx.lineTo(tx, ty);
     ctx.stroke();
 
-    // 亮头
     ctx.fillStyle = `rgba(255,255,255,${a})`;
     ctx.beginPath();
     ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2);
@@ -234,9 +253,24 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 /* ================= 背景音 ================= */
-const audio  = document.getElementById('ambience');
-const btn    = document.getElementById('soundBtn');
+const audio = document.getElementById('ambience');
+const btn   = document.getElementById('soundBtn');
 audio.volume = 0.35;
+
+/* 轻提示：出错时告诉你原因，不再静默失败 */
+let tipTimer = null;
+function tip(msg) {
+  let el = document.getElementById('soundTip');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'soundTip';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
 
 function refreshBtn(playing) {
   btn.classList.toggle('on', playing);
@@ -245,21 +279,44 @@ function refreshBtn(playing) {
   btn.setAttribute('aria-label', btn.title);
 }
 
+/* 用真实媒体事件驱动按钮状态 */
+audio.addEventListener('playing', () => { refreshBtn(true);  localStorage.setItem('ambience', 'on');  });
+audio.addEventListener('pause',   () => { refreshBtn(false); localStorage.setItem('ambience', 'off'); });
+
+audio.addEventListener('error', () => {
+  refreshBtn(false);
+  const code = audio.error && audio.error.code;
+  const reason =
+    code === 1 ? '加载已中断' :
+    code === 2 ? '网络错误' :
+    code === 3 ? '文件解码失败（编码不支持）' :
+    code === 4 ? '文件不存在或路径错误' : '未知错误';
+  tip(`自然音加载失败：${reason}\n请检查 audio/bird.mp3`);
+  console.error('[ambience] 音频加载失败', audio.error);
+});
+
 btn.addEventListener('click', async () => {
-  if (audio.paused) {
-    try {
+  // 之前加载失败过（比如文件后上传、页面缓存了 404）→ 先重新加载
+  if (audio.error || audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+    audio.load();
+  }
+
+  try {
+    if (audio.paused) {
       await audio.play();
-      localStorage.setItem('ambience', 'on');
-      refreshBtn(true);
-    } catch (e) { /* 被浏览器拦截 */ }
-  } else {
-    audio.pause();
-    localStorage.setItem('ambience', 'off');
+    } else {
+      audio.pause();
+    }
+  } catch (err) {
+    console.error('[ambience] 播放失败', err);
     refreshBtn(false);
+    tip(err.name === 'NotAllowedError'
+        ? '浏览器拦截了自动播放，请再点一次'
+        : '播放失败，请检查 audio/bird.mp3 是否存在');
   }
 });
 
-// 记住上次选择，下次自动尝试播放
+/* 记住上次选择，下次进页面自动尝试播放 */
 if (localStorage.getItem('ambience') === 'on') {
   audio.play().then(() => refreshBtn(true)).catch(() => refreshBtn(false));
 } else {
