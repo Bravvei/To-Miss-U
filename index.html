@@ -12,34 +12,48 @@
     font-size:clamp(20px,4.5vw,24px);letter-spacing:4px;
     padding:14px 44px;
     text-shadow:0 0 12px rgba(255,77,109,.6);
-    transition:color .3s, text-shadow .3s;}
+    transition:color .3s, text-shadow .3s;
+    position:relative;z-index:2;}
   a:hover{color:#fff;text-shadow:0 0 18px #ff4d6d,0 0 36px #ff1493;}
   @media (hover:none){
     a:active{color:#fff;text-shadow:0 0 18px #ff4d6d,0 0 36px #ff1493;}
   }
 
-  /* ===== 底部：今天日期 + 农历（点击进入 calendar.html） ===== */
   #dateLink{position:fixed;left:0;right:0;bottom:0;z-index:5;
     padding:10px 16px calc(16px + env(safe-area-inset-bottom));
     text-align:center;letter-spacing:2px;font-size:15px;line-height:1.9;
     cursor:pointer;}
   #dateLink:hover{color:#fff;}
 
-  /* ===== 顶部：生日提示（仅农历八月廿九当天显示） ===== */
   #birthday{position:fixed;left:0;right:0;top:0;z-index:5;
     padding:calc(18px + env(safe-area-inset-top)) 16px 10px;
     text-align:center;color:#ffd76e;
     font-size:clamp(20px,5vw,26px);letter-spacing:8px;text-indent:8px;
-    text-shadow:0 0 14px rgba(255,193,7,.7),0 0 34px rgba(255,110,175,.6);
     display:none;animation:bday 2.2s ease-in-out infinite;}
   @keyframes bday{
     0%,100%{text-shadow:0 0 12px rgba(255,193,7,.55),0 0 26px rgba(255,110,175,.45);}
     50%{text-shadow:0 0 22px rgba(255,215,110,.95),0 0 44px rgba(255,110,175,.85);}
   }
+
+  /* ===== 特殊日期飘落动画层 ===== */
+  #fxLayer{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden;}
+  .fallItem{position:absolute;top:0;left:0;opacity:0;line-height:1;
+    will-change:transform,opacity;
+    animation-name:fallDown;
+    animation-timing-function:linear;
+    animation-iteration-count:infinite;
+    filter:drop-shadow(0 0 6px rgba(255,215,110,.35));}
+  @keyframes fallDown{
+    0%{transform:translate3d(0,-14vh,0) rotate(0deg);opacity:0;}
+    8%{opacity:1;}
+    88%{opacity:1;}
+    100%{transform:translate3d(var(--sway),114vh,0) rotate(var(--rot));opacity:0;}
+  }
 </style>
 </head>
 <body>
   <div id="birthday">生日快乐</div>
+  <div id="fxLayer" aria-hidden="true"></div>
 
   <a href="D1.html">☀ You</a>
   <a href="S1.html">☽ best</a>
@@ -54,82 +68,215 @@
 (function(){
 "use strict";
 
-var ZODIAC = { "子":"鼠","丑":"牛","寅":"虎","卯":"兔","辰":"龙","巳":"蛇",
-              "午":"马","未":"羊","申":"猴","酉":"鸡","戌":"狗","亥":"猪" };
+var GAN = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"];
+var ZHI = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"];
+var ANIMALS = ["鼠","牛","虎","兔","龙","蛇","马","羊","猴","鸡","狗","猪"];
+var MON_CN = ["正","二","三","四","五","六","七","八","九","十","冬","腊"];
+var NUM_CN = ["一","二","三","四","五","六","七","八","九","十"];
 var WEEK = ["日","一","二","三","四","五","六"];
 
+/* ==========================================================
+   明文数据表（2026–2040）
+   cny  : 当年正月初一的公历 [月,日]
+   leap : 闰几月（0 = 无闰月）
+   len  : 各农历月天数，闰月紧跟同号月之后
+   2040 年已与紫金山天文台来源农历表核对：无闰月，共 355 天，
+   其中八月为大月 30 天。
+   ========================================================== */
+var TB = {
+  2026:{cny:[2,17], leap:0,  len:[30,29,29,30,29,29,30,29,30,30,29,30]},
+  2027:{cny:[2,6],  leap:0,  len:[30,29,29,30,29,30,30,29,30,29,30,29]},
+  2028:{cny:[1,26], leap:5,  len:[29,30,29,30,29,30,30,30,29,30,29,29,30]},
+  2029:{cny:[2,13], leap:0,  len:[30,29,30,29,30,29,30,29,30,29,30,30]},
+  2030:{cny:[2,3],  leap:0,  len:[29,30,29,30,29,30,30,29,30,29,30,29]},
+  2031:{cny:[1,23], leap:3,  len:[30,29,29,30,30,29,30,29,29,30,29,30,30]},
+  2032:{cny:[2,11], leap:0,  len:[29,30,29,30,29,30,29,30,30,29,30,30]},
+  2033:{cny:[1,31], leap:11, len:[29,30,29,29,30,29,30,30,29,30,29,30,30]},
+  2034:{cny:[2,19], leap:0,  len:[29,30,29,30,29,30,29,30,29,30,30,29]},
+  2035:{cny:[2,8],  leap:0,  len:[30,29,30,29,30,29,29,30,29,30,29,30]},
+  2036:{cny:[1,28], leap:6,  len:[29,30,29,30,29,30,30,29,30,29,29,30,30]},
+  2037:{cny:[2,15], leap:0,  len:[30,29,29,30,29,30,30,29,29,30,29,30]},
+  2038:{cny:[2,4],  leap:0,  len:[29,30,29,29,30,29,30,30,29,29,30,30]},
+  2039:{cny:[1,24], leap:5,  len:[29,30,29,30,29,30,30,29,29,30,29,30,30]},
+  2040:{cny:[2,12], leap:0,  len:[30,29,30,29,29,30,30,30,30,29,29,30]}
+};
+var CNY_2041 = [2,1];
+var Y_MIN = 2026, Y_MAX = 2040;
+
+function diffDays(a, b){
+  return Math.round((Date.UTC(b[0], b[1] - 1, b[2]) -
+                     Date.UTC(a[0], a[1] - 1, a[2])) / 86400000);
+}
+
+/* ---------- 公历 → 农历 ---------- */
+function solar2lunar(y, m, d){
+  if (y < Y_MIN || y > Y_MAX + 1) return null;
+  var ly = 0, yy;
+  for (yy = Y_MAX; yy >= Y_MIN; yy--){
+    if (diffDays([yy, TB[yy].cny[0], TB[yy].cny[1]], [y, m, d]) >= 0){ ly = yy; break; }
+  }
+  if (!ly) return null;
+  var off = diffDays([ly, TB[ly].cny[0], TB[ly].cny[1]], [y, m, d]);
+  var t = TB[ly], idx = 0, mi;
+  for (mi = 1; mi <= 12; mi++){
+    if (off < t.len[idx]) return { y: ly, m: mi, d: off + 1, leap: false };
+    off -= t.len[idx++];
+    if (mi === t.leap){
+      if (off < t.len[idx]) return { y: ly, m: mi, d: off + 1, leap: true };
+      off -= t.len[idx++];
+    }
+  }
+  return null;
+}
+
+/* ---------- 中文日期 ---------- */
+function cnDay(d){
+  if (d === 10) return "初十";
+  if (d === 20) return "二十";
+  if (d === 30) return "三十";
+  if (d < 10)  return "初" + NUM_CN[d - 1];
+  if (d < 20)  return "十" + NUM_CN[d % 10 - 1];
+  return "廿" + NUM_CN[d % 10 - 1];
+}
+
+/* ==========================================================
+   节气（1900–2100 简化天文公式，北京时间）
+   ========================================================== */
+var TERM_NAMES = ["小寒","大寒","立春","雨水","惊蛰","春分","清明","谷雨",
+                  "立夏","小满","芒种","夏至","小暑","大暑","立秋","处暑",
+                  "白露","秋分","寒露","霜降","立冬","小雪","大雪","冬至"];
+var TERM_MIN = [0,21208,42467,63836,85337,107014,128867,150921,173149,195551,
+                218072,240649,263345,285919,308559,331498,354583,377981,401429,
+                424786,448247,471803,495368,519078];
+function termDate(y, n){
+  var ms = Date.UTC(1900, 0, 6, 2, 5) + 31556925974.7 * (y - 1900) + TERM_MIN[n] * 60000;
+  var bj = new Date(ms + 8 * 3600 * 1000);
+  return { m: bj.getUTCMonth() + 1, d: bj.getUTCDate() };
+}
+function termOfToday(y, m, d){
+  for (var n = 0; n < 24; n++){
+    var t = termDate(y, n);
+    if (t.m === m && t.d === d) return TERM_NAMES[n];
+  }
+  return "";
+}
+
+/* ==========================================================
+   自检：数据有误时行尾显示 ※
+   ========================================================== */
+var dataOK = (function(){
+  var yy, sum, next;
+  for (yy = Y_MIN; yy <= Y_MAX; yy++){
+    sum = 0; for (var i = 0; i < TB[yy].len.length; i++) sum += TB[yy].len[i];
+    next = (yy < Y_MAX) ? TB[yy + 1].cny : CNY_2041;
+    if (sum !== diffDays([yy, TB[yy].cny[0], TB[yy].cny[1]], [yy + 1, next[0], next[1]]))
+      return false;
+  }
+  function isLunar(sy, sm, sd, lm, ld, leap){
+    var lu = solar2lunar(sy, sm, sd);
+    return lu && lu.m === lm && lu.d === ld && lu.leap === !!leap;
+  }
+  if (!isLunar(2026, 9, 25, 8, 15)) return false;
+  if (!isLunar(2027, 9, 15, 8, 15)) return false;
+  if (!isLunar(2026, 12, 23, 11, 15)) return false;
+  if (!isLunar(2026, 2, 17, 1, 1)) return false;
+  if (!isLunar(2028, 6, 1, 5, 1, true) && !isLunar(2028, 7, 1, 5, 1, true)) return false;
+  return true;
+})();
+if (!dataOK) console.warn("农历数据自检未通过，请核对 TB 表");
+
+/* ==========================================================
+   特殊日期飘落动画：圣诞树 / 小鞭炮
+   ========================================================== */
+var fxLayer = document.getElementById("fxLayer");
+var currentFx = "";
+
+function stopFx(){
+  if (!currentFx && !fxLayer.firstChild) return;
+  currentFx = "";
+  fxLayer.innerHTML = "";
+}
+
+function startFx(type){
+  if (currentFx === type) return;
+  stopFx();
+  currentFx = type;
+
+  var symbol = type === "xmas" ? "🎄" : "🧨";
+  var count = 26;
+  for (var i = 0; i < count; i++){
+    var el = document.createElement("span");
+    el.className = "fallItem";
+    el.textContent = symbol;
+
+    var dur = 7 + Math.random() * 7;
+    el.style.left = (Math.random() * 100).toFixed(2) + "%";
+    el.style.fontSize = (14 + Math.random() * 16).toFixed(0) + "px";
+    el.style.animationDuration = dur.toFixed(2) + "s";
+    el.style.animationDelay = (-Math.random() * dur).toFixed(2) + "s";
+    el.style.setProperty("--sway", (Math.random() * 60 - 30).toFixed(0) + "px");
+    el.style.setProperty("--rot", (Math.random() * 360).toFixed(0) + "deg");
+
+    fxLayer.appendChild(el);
+  }
+}
+
+/* ==========================================================
+   渲染
+   ========================================================== */
 var lineSolar = document.getElementById("lineSolar");
 var lineLunar  = document.getElementById("lineLunar");
 var bdayEl     = document.getElementById("birthday");
-
 var lastKey = "";
-var birthdayToday = false;
 
-/* ---------- 农历转换（浏览器内置中国农历） ---------- */
-function lunarOf(date){
-  try{
-    /* 取当地正午时刻，避开午夜日界 */
-    var d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0);
-    var fmt = new Intl.DateTimeFormat("zh-CN-u-ca-chinese",
-              { year:"numeric", month:"long", day:"long" });
-    if (fmt.resolvedOptions().calendar !== "chinese") return null;
-    var yName = null, yNum = null, mon = null, day = null;
-    fmt.formatToParts(d).forEach(function(p){
-      if (p.type === "yearName") yName = p.value;
-      else if (p.type === "year") yNum = p.value;
-      else if (p.type === "month") mon = p.value;
-      else if (p.type === "day") day = p.value;
-    });
-    if (!mon || !day) return null;
-    var branch = yName && yName.length >= 2 ? yName.charAt(1)
-               : "子丑寅卯辰巳午未申酉戌亥".charAt(((parseInt(yNum)||4) - 4) % 12 + 12 * 0);
-    /* 兜底：无干支名时按公元年推生肖（春分前可能差一年，仅兜底用） */
-    if (!yName && yNum){
-      var bz = ((parseInt(yNum) - 4) % 12 + 12) % 12;
-      branch = "子丑寅卯辰巳午未申酉戌亥".charAt(bz);
-    }
-    return {
-      yearName: yName || (yNum + ""),
-      zodiac: ZODIAC[branch] || "",
-      month: mon,
-      day: day
-    };
-  }catch(e){ return null; }
-}
-
-/* ---------- 渲染 ---------- */
 function render(){
   var now = new Date();
-  var key = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate();
+  var y = now.getFullYear(), mo = now.getMonth() + 1, da = now.getDate();
+  var key = y + "-" + mo + "-" + da;
   if (key === lastKey) return;
   lastKey = key;
 
-  lineSolar.textContent = "今天是" + now.getFullYear() + "年"
-    + (now.getMonth() + 1) + "月" + now.getDate() + "日，星期"
+  lineSolar.textContent = "今天是" + y + "年" + mo + "月" + da + "日，星期"
     + WEEK[now.getDay()];
 
-  var lu = lunarOf(now);
-  if (lu){
-    lineLunar.textContent = "农历 " + lu.yearName + " "
-      + (lu.zodiac ? lu.zodiac + "年 " : "") + lu.month + lu.day;
-    /* 生日判定：农历八月廿九（正八月，不含闰月） */
-    birthdayToday = (lu.month === "八月" && (lu.day === "廿九" || lu.day === "29"));
-  } else {
-    lineLunar.textContent = "农历 暂不可用";
-    birthdayToday = false;
-  }
+  var lu = solar2lunar(y, mo, da);
 
-  if (birthdayToday){
-    bdayEl.style.display = "block";
-    playBirthday();
-  } else {
-    bdayEl.style.display = "none";
+  /* 特殊日期动画：圣诞节 / 春节 */
+  var fxType = "";
+  if (mo === 12 && da === 25) {
+    fxType = "xmas";
+  } else if (lu && lu.m === 1 && !lu.leap && lu.d === 1) {
+    fxType = "cny";
   }
+  if (fxType) startFx(fxType);
+  else stopFx();
+
+  if (lu){
+    var gz = GAN[(lu.y - 4) % 10] + ZHI[(lu.y - 4) % 12];
+    var sx = ANIMALS[(lu.y - 4) % 12];
+    var mon = (lu.leap ? "闰" : "") + MON_CN[lu.m - 1] + "月";
+    var text = "农历 " + gz + " " + sx + "年 " + mon + cnDay(lu.d);
+    var term = termOfToday(y, mo, da);
+    if (term) text += " · " + term;
+    if (!dataOK) text += " ※";
+    lineLunar.textContent = text;
+
+    if (lu.m === 8 && !lu.leap && lu.d === 29){
+      bdayEl.style.display = "block";
+      playBirthday();
+      return;
+    }
+  } else {
+    lineLunar.textContent = "农历 ——";
+  }
+  bdayEl.style.display = "none";
 }
 
-/* ---------- 生日歌（Web Audio 生成） ---------- */
+/* ==========================================================
+   生日歌（Web Audio 生成，仅农历八月廿九当天）
+   ========================================================== */
 var BAC = null, birthdayPlayed = false;
-var MELODY = [ /* [频率, 拍数] C 大调 */
+var MELODY = [
   [392.00,0.75],[392.00,0.25],[440.00,1],[392.00,1],[523.25,1],[493.88,1.75],
   [392.00,0.75],[392.00,0.25],[440.00,1],[392.00,1],[587.33,1],[523.25,1.75],
   [392.00,0.75],[392.00,0.25],[783.99,1],[659.25,1],[523.25,1],[493.88,1],[440.00,1.75],
@@ -157,18 +304,15 @@ function playBirthday(){
   catch(e){ return; }
   var master = BAC.createGain(); master.gain.value = 0.9;
   master.connect(BAC.destination);
-  /* 轻微回声，空旷一点 */
   var delay = BAC.createDelay(1); delay.delayTime.value = 0.28;
   var fb = BAC.createGain(); fb.gain.value = 0.25;
   delay.connect(fb); fb.connect(delay);
   master.connect(delay); delay.connect(BAC.destination);
-
   var t = BAC.currentTime + 0.4, i;
   for (i = 0; i < MELODY.length; i++){
     note(MELODY[i][0], t, MELODY[i][1], master);
     t += MELODY[i][1] * 0.42;
   }
-  /* 自动播放被浏览器拦截时：首次触摸/点击立即恢复并播放 */
   if (BAC.state === "suspended"){
     var resume = function(){
       if (BAC && BAC.state === "suspended") BAC.resume();
@@ -178,9 +322,14 @@ function playBirthday(){
   }
 }
 
-/* ---------- 启动 + 每分钟自检（跨天自动更新，含到生日当天自动触发） ---------- */
+/* ==========================================================
+   自动更新
+   ========================================================== */
 render();
 setInterval(render, 60000);
+document.addEventListener("visibilitychange", function(){
+  if (!document.hidden) render();
+});
 })();
 </script>
 </body>
