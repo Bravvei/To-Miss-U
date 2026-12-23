@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>每日日历</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%; height: 100dvh;
+    background: #000;                 /* 照片铺不到的地方 = 黑色 */
+    overflow: hidden;
+    font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+    color: #fff;
+  }
+
+  /* 星空画布：在照片下层，只有照片留白处才会露出来 */
+  #stars {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* 照片完整显示，不裁切，按比例缩放 */
+  #photo {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: contain;              /* 关键：contain = 完整不裁切 */
+    object-position: center;
+    z-index: 1;
+    display: block;
+    opacity: 0;
+    transition: opacity .8s ease;
+  }
+  #photo.ready { opacity: 1; }
+
+  /* ---------- 底部导航：退回简洁文字链接 ---------- */
+  .nav {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    z-index: 5;
+    display: flex; justify-content: center; align-items: center;
+    gap: clamp(16px, 4vw, 26px);
+    padding: 22px 16px calc(18px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(0,0,0,.45), transparent);
+  }
+  .nav a {
+    color: #8ab4f8;
+    text-decoration: none;
+    font-size: clamp(13px, 2vw, 15px);
+    letter-spacing: .5px;
+    opacity: .7;
+    text-shadow: 0 1px 8px rgba(0,0,0,.9);
+    transition: opacity .2s;
+    user-select: none;
+  }
+  .nav a:hover { opacity: 1; }
+  .nav a:active { opacity: .5; }
+
+  /* ---------- 右上角小音乐图标：低调 ---------- */
+  #soundBtn {
+    position: fixed;
+    top: calc(14px + env(safe-area-inset-top));
+    right: 14px;
+    z-index: 10;
+    width: 38px; height: 38px;
+    display: grid; place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0,0,0,.3);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: rgba(255,255,255,.55);
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: .5;
+    transition: opacity .2s, color .2s, background .2s;
+  }
+  #soundBtn:hover { opacity: 1; }
+  #soundBtn.on {
+    opacity: .9;
+    color: #d6ecd9;
+    background: rgba(0,0,0,.42);
+  }
+  /* 关闭状态：给音符加一道斜杠 */
+  #soundBtn::after {
+    content: "";
+    position: absolute;
+    width: 20px; height: 1.5px;
+    background: currentColor;
+    border-radius: 1px;
+    transform: rotate(-45deg);
+    opacity: 0;
+    transition: opacity .2s;
+  }
+  #soundBtn.off::after { opacity: .9; }
+</style>
+</head>
+<body>
+
+  <canvas id="stars"></canvas>
+  <img id="photo" alt="每日日历">
+
+  <button id="soundBtn" class="off" type="button" title="开启自然音" aria-label="开启自然音">♪</button>
+
+  <nav class="nav">
+    <a id="prev"  href="#">前一天</a>
+    <a id="today" href="#">回到今天</a>
+    <a id="next"  href="#">后一天</a>
+  </nav>
+
+  <audio id="ambience" src="audio/bird.mp3" loop preload="auto"></audio>
+
+<script>
+const IMAGE_DIR = 'images/';
+const EXT = '.jpg';
+const FALLBACK = 'images/default.jpg';
+
+/* ================= 日期逻辑（保持原有） ================= */
+function getDateStr() {
+  const q = new URLSearchParams(location.search).get('date');
+  if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function shiftDate(dateStr, days) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/* ================= 照片 ================= */
+function show() {
+  const ds = getDateStr();
+  const img = document.getElementById('photo');
+  img.classList.remove('ready');
+  img.onload  = () => img.classList.add('ready');
+  img.onerror = () => { img.onerror = null; img.src = FALLBACK + '?t=' + Date.now(); };
+  img.src = `${IMAGE_DIR}${ds}${EXT}?t=${Date.now()}`;
+
+  const url = d => `?date=${d}`;
+  document.getElementById('prev').href  = url(shiftDate(ds, -1));
+  document.getElementById('today').href = location.pathname;
+  document.getElementById('next').href  = url(shiftDate(ds, +1));
+}
+show();
+
+/* ================= 小流星（右上 → 左下） ================= */
+const cv  = document.getElementById('stars');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0;
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  cv.width  = W * dpr;
+  cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize();
+addEventListener('resize', resize);
+
+const stars = [];
+let nextSpawn = performance.now() + 1200;   // 首颗来得快一点
+
+// 方向：右上 → 左下
+const DIR_X = -0.86, DIR_Y = 0.50;
+
+function spawn(now) {
+  const speed   = 220 + Math.random() * 240;          // px/s
+  const lifeMax = 1.4 + Math.random() * 1.0;          // 秒
+  stars.push({
+    x: W * (0.55 + Math.random() * 0.5),
+    y: -30 - Math.random() * 90,
+    vx: DIR_X * speed,
+    vy: DIR_Y * speed,
+    len: 45 + Math.random() * 55,                      // 尾巴长度
+    t: 0,
+    lifeMax
+  });
+  // 下一颗间隔 1.5 ~ 5 秒，偶尔出现
+  nextSpawn = now + 1500 + Math.random() * 3500;
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+
+  if (now > nextSpawn) spawn(now);
+
+  ctx.clearRect(0, 0, W, H);
+
+  for (let i = stars.length - 1; i >= 0; i--) {
+    const s = stars[i];
+    s.t += dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+
+    const p = s.t / s.lifeMax;
+    if (p >= 1 || s.y > H + 80 || s.x < -100) { stars.splice(i, 1); continue; }
+
+    // 淡入淡出，整体亮度不高，保持低调
+    const a = Math.sin(Math.PI * p) * 0.85;
+
+    // 尾巴方向 = 运动反方向
+    const nx = -DIR_X, ny = -DIR_Y;
+    const tx = s.x + nx * s.len;
+    const ty = s.y + ny * s.len;
+
+    const g = ctx.createLinearGradient(s.x, s.y, tx, ty);
+    g.addColorStop(0, `rgba(255,255,255,${a})`);
+    g.addColorStop(0.35, `rgba(190,220,255,${a * 0.45})`);
+    g.addColorStop(1, 'rgba(190,220,255,0)');
+
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+
+    // 亮头
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ================= 背景音 ================= */
+const audio  = document.getElementById('ambience');
+const btn    = document.getElementById('soundBtn');
+audio.volume = 0.35;
+
+function refreshBtn(playing) {
+  btn.classList.toggle('on', playing);
+  btn.classList.toggle('off', !playing);
+  btn.title = playing ? '关闭自然音' : '开启自然音';
+  btn.setAttribute('aria-label', btn.title);
+}
+
+btn.addEventListener('click', async () => {
+  if (audio.paused) {
+    try {
+      await audio.play();
+      localStorage.setItem('ambience', 'on');
+      refreshBtn(true);
+    } catch (e) { /* 被浏览器拦截 */ }
+  } else {
+    audio.pause();
+    localStorage.setItem('ambience', 'off');
+    refreshBtn(false);
+  }
+});
+
+// 记住上次选择，下次自动尝试播放
+if (localStorage.getItem('ambience') === 'on') {
+  audio.play().then(() => refreshBtn(true)).catch(() => refreshBtn(false));
+} else {
+  refreshBtn(false);
+}
+</script>
+</body>
+</html>
