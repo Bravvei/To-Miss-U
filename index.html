@@ -2,20 +2,186 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>To Miss U</title>
 <style>
   html,body{margin:0;height:100%;background:#000;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
-    gap:34px;font-family:"Microsoft YaHei","PingFang SC",sans-serif;}
-  a{color:#ffb3c6;text-decoration:none;font-size:22px;letter-spacing:4px;
-    text-shadow:0 0 12px rgba(255,77,109,.6);transition:.3s;}
+    gap:28px;font-family:"Microsoft YaHei","PingFang SC",sans-serif;}
+  a{color:#ffb3c6;text-decoration:none;
+    font-size:clamp(20px,4.5vw,24px);letter-spacing:4px;
+    padding:14px 44px;
+    text-shadow:0 0 12px rgba(255,77,109,.6);
+    transition:color .3s, text-shadow .3s;}
   a:hover{color:#fff;text-shadow:0 0 18px #ff4d6d,0 0 36px #ff1493;}
+  @media (hover:none){
+    a:active{color:#fff;text-shadow:0 0 18px #ff4d6d,0 0 36px #ff1493;}
+  }
+
+  /* ===== 底部：今天日期 + 农历（点击进入 calendar.html） ===== */
+  #dateLink{position:fixed;left:0;right:0;bottom:0;z-index:5;
+    padding:10px 16px calc(16px + env(safe-area-inset-bottom));
+    text-align:center;letter-spacing:2px;font-size:15px;line-height:1.9;
+    cursor:pointer;}
+  #dateLink:hover{color:#fff;}
+
+  /* ===== 顶部：生日提示（仅农历八月廿九当天显示） ===== */
+  #birthday{position:fixed;left:0;right:0;top:0;z-index:5;
+    padding:calc(18px + env(safe-area-inset-top)) 16px 10px;
+    text-align:center;color:#ffd76e;
+    font-size:clamp(20px,5vw,26px);letter-spacing:8px;text-indent:8px;
+    text-shadow:0 0 14px rgba(255,193,7,.7),0 0 34px rgba(255,110,175,.6);
+    display:none;animation:bday 2.2s ease-in-out infinite;}
+  @keyframes bday{
+    0%,100%{text-shadow:0 0 12px rgba(255,193,7,.55),0 0 26px rgba(255,110,175,.45);}
+    50%{text-shadow:0 0 22px rgba(255,215,110,.95),0 0 44px rgba(255,110,175,.85);}
+  }
 </style>
 </head>
 <body>
+  <div id="birthday">生日快乐</div>
+
   <a href="D1.html">☀ You</a>
   <a href="S1.html">☽ best</a>
   <a href="S2.html">☆ wish</a>
+
+  <a id="dateLink" href="calendar.html">
+    <div id="lineSolar">今天是——</div>
+    <div id="lineLunar">农历 ——</div>
+  </a>
+
+<script>
+(function(){
+"use strict";
+
+var ZODIAC = { "子":"鼠","丑":"牛","寅":"虎","卯":"兔","辰":"龙","巳":"蛇",
+              "午":"马","未":"羊","申":"猴","酉":"鸡","戌":"狗","亥":"猪" };
+var WEEK = ["日","一","二","三","四","五","六"];
+
+var lineSolar = document.getElementById("lineSolar");
+var lineLunar  = document.getElementById("lineLunar");
+var bdayEl     = document.getElementById("birthday");
+
+var lastKey = "";
+var birthdayToday = false;
+
+/* ---------- 农历转换（浏览器内置中国农历） ---------- */
+function lunarOf(date){
+  try{
+    /* 取当地正午时刻，避开午夜日界 */
+    var d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0);
+    var fmt = new Intl.DateTimeFormat("zh-CN-u-ca-chinese",
+              { year:"numeric", month:"long", day:"long" });
+    if (fmt.resolvedOptions().calendar !== "chinese") return null;
+    var yName = null, yNum = null, mon = null, day = null;
+    fmt.formatToParts(d).forEach(function(p){
+      if (p.type === "yearName") yName = p.value;
+      else if (p.type === "year") yNum = p.value;
+      else if (p.type === "month") mon = p.value;
+      else if (p.type === "day") day = p.value;
+    });
+    if (!mon || !day) return null;
+    var branch = yName && yName.length >= 2 ? yName.charAt(1)
+               : "子丑寅卯辰巳午未申酉戌亥".charAt(((parseInt(yNum)||4) - 4) % 12 + 12 * 0);
+    /* 兜底：无干支名时按公元年推生肖（春分前可能差一年，仅兜底用） */
+    if (!yName && yNum){
+      var bz = ((parseInt(yNum) - 4) % 12 + 12) % 12;
+      branch = "子丑寅卯辰巳午未申酉戌亥".charAt(bz);
+    }
+    return {
+      yearName: yName || (yNum + ""),
+      zodiac: ZODIAC[branch] || "",
+      month: mon,
+      day: day
+    };
+  }catch(e){ return null; }
+}
+
+/* ---------- 渲染 ---------- */
+function render(){
+  var now = new Date();
+  var key = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate();
+  if (key === lastKey) return;
+  lastKey = key;
+
+  lineSolar.textContent = "今天是" + now.getFullYear() + "年"
+    + (now.getMonth() + 1) + "月" + now.getDate() + "日，星期"
+    + WEEK[now.getDay()];
+
+  var lu = lunarOf(now);
+  if (lu){
+    lineLunar.textContent = "农历 " + lu.yearName + " "
+      + (lu.zodiac ? lu.zodiac + "年 " : "") + lu.month + lu.day;
+    /* 生日判定：农历八月廿九（正八月，不含闰月） */
+    birthdayToday = (lu.month === "八月" && (lu.day === "廿九" || lu.day === "29"));
+  } else {
+    lineLunar.textContent = "农历 暂不可用";
+    birthdayToday = false;
+  }
+
+  if (birthdayToday){
+    bdayEl.style.display = "block";
+    playBirthday();
+  } else {
+    bdayEl.style.display = "none";
+  }
+}
+
+/* ---------- 生日歌（Web Audio 生成） ---------- */
+var BAC = null, birthdayPlayed = false;
+var MELODY = [ /* [频率, 拍数] C 大调 */
+  [392.00,0.75],[392.00,0.25],[440.00,1],[392.00,1],[523.25,1],[493.88,1.75],
+  [392.00,0.75],[392.00,0.25],[440.00,1],[392.00,1],[587.33,1],[523.25,1.75],
+  [392.00,0.75],[392.00,0.25],[783.99,1],[659.25,1],[523.25,1],[493.88,1],[440.00,1.75],
+  [698.46,0.75],[698.46,0.25],[659.25,1],[523.25,1],[587.33,1],[523.25,2]
+];
+function note(freq, when, beats, dest){
+  var dur = beats * 0.42;
+  var g = BAC.createGain();
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(0.16, when + 0.03);
+  g.gain.setValueAtTime(0.16, when + dur * 0.55);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  var o1 = BAC.createOscillator(); o1.type = "sine";     o1.frequency.value = freq;
+  var o2 = BAC.createOscillator(); o2.type = "triangle"; o2.frequency.value = freq * 2;
+  var g2 = BAC.createGain(); g2.gain.value = 0.18;
+  o1.connect(g); o2.connect(g2); g2.connect(g);
+  g.connect(dest);
+  o1.start(when); o1.stop(when + dur + 0.1);
+  o2.start(when); o2.stop(when + dur + 0.1);
+}
+function playBirthday(){
+  if (birthdayPlayed) return;
+  birthdayPlayed = true;
+  try { BAC = new (window.AudioContext || window.webkitAudioContext)(); }
+  catch(e){ return; }
+  var master = BAC.createGain(); master.gain.value = 0.9;
+  master.connect(BAC.destination);
+  /* 轻微回声，空旷一点 */
+  var delay = BAC.createDelay(1); delay.delayTime.value = 0.28;
+  var fb = BAC.createGain(); fb.gain.value = 0.25;
+  delay.connect(fb); fb.connect(delay);
+  master.connect(delay); delay.connect(BAC.destination);
+
+  var t = BAC.currentTime + 0.4, i;
+  for (i = 0; i < MELODY.length; i++){
+    note(MELODY[i][0], t, MELODY[i][1], master);
+    t += MELODY[i][1] * 0.42;
+  }
+  /* 自动播放被浏览器拦截时：首次触摸/点击立即恢复并播放 */
+  if (BAC.state === "suspended"){
+    var resume = function(){
+      if (BAC && BAC.state === "suspended") BAC.resume();
+      window.removeEventListener("pointerdown", resume);
+    };
+    window.addEventListener("pointerdown", resume);
+  }
+}
+
+/* ---------- 启动 + 每分钟自检（跨天自动更新，含到生日当天自动触发） ---------- */
+render();
+setInterval(render, 60000);
+})();
+</script>
 </body>
 </html>
