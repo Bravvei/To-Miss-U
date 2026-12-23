@@ -30,7 +30,7 @@
     z-index: 1;
     display: block;
     opacity: 0;
-    transition: opacity .8s ease;
+    transition: opacity .3s ease;
   }
   #photo.ready { opacity: 1; }
 
@@ -119,7 +119,7 @@
 <body>
 
   <canvas id="stars"></canvas>
-  <img id="photo" alt="每日日历">
+  <img id="photo" alt="每日日历" decoding="async" fetchpriority="high">
 
   <button id="soundBtn" class="off" type="button" title="开启自然音" aria-label="开启自然音">♪</button>
 
@@ -154,14 +154,27 @@ function show() {
   const ds = getDateStr();
   const img = document.getElementById('photo');
   img.classList.remove('ready');
-  img.onload  = () => img.classList.add('ready');
-  img.onerror = () => { img.onerror = null; img.src = FALLBACK + '?t=' + Date.now(); };
-  img.src = `${IMAGE_DIR}${ds}${EXT}?t=${Date.now()}`;
+
+  const src = `${IMAGE_DIR}${ds}${EXT}`;
+
+  img.onload = async () => {
+    try {
+      if (img.decode) await img.decode();
+    } catch (e) {}
+    img.classList.add('ready');
+  };
+
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = FALLBACK;
+  };
+
+  img.src = src;
 
   const url = d => `?date=${d}`;
   document.getElementById('prev').href  = url(shiftDate(ds, -1));
   document.getElementById('today').href = location.pathname;
-  document.getElementById('next').href = url(shiftDate(ds, +1));
+  document.getElementById('next').href  = url(shiftDate(ds, +1));
 }
 show();
 
@@ -171,7 +184,7 @@ const ctx = cv.getContext('2d');
 let W = 0, H = 0;
 
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   W = window.innerWidth;
   H = window.innerHeight;
   cv.width  = W * dpr;
@@ -202,7 +215,12 @@ function spawn(now) {
 }
 
 let last = performance.now();
+let rafId = null;
+let running = true;
+
 function frame(now) {
+  if (!running) return;
+
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
 
@@ -217,7 +235,10 @@ function frame(now) {
     s.y += s.vy * dt;
 
     const p = s.t / s.lifeMax;
-    if (p >= 1 || s.y > H + 80 || s.x < -100) { stars.splice(i, 1); continue; }
+    if (p >= 1 || s.y > H + 80 || s.x < -100) {
+      stars.splice(i, 1);
+      continue;
+    }
 
     const a = Math.sin(Math.PI * p) * 0.85;
 
@@ -243,9 +264,31 @@ function frame(now) {
     ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2);
     ctx.fill();
   }
-  requestAnimationFrame(frame);
+
+  rafId = requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+function startLoop() {
+  if (rafId !== null) return;
+  running = true;
+  last = performance.now();
+  rafId = requestAnimationFrame(frame);
+}
+
+function stopLoop() {
+  running = false;
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+}
+
+startLoop();
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopLoop();
+  else startLoop();
+});
 
 /* ================= 背景音 ================= */
 const audio = document.getElementById('ambience');
@@ -273,17 +316,15 @@ function refreshBtn(playing) {
   btn.setAttribute('aria-label', btn.title);
 }
 
-/* 用户手动关闭后记住选择；默认是"播放" */
-let userStopped = localStorage.getItem('ambience') === 'off';
+/* 每次打开都尝试自动播放；手动关闭只在当前页面有效 */
+let userStopped = false;
 
 audio.addEventListener('playing', () => {
   refreshBtn(true);
-  localStorage.setItem('ambience', 'on');
 });
 
 audio.addEventListener('pause', () => {
   refreshBtn(false);
-  localStorage.setItem('ambience', 'off');
 });
 
 audio.addEventListener('error', () => {
@@ -303,33 +344,39 @@ let interactionBound = false;
 function waitForFirstInteraction() {
   if (interactionBound) return;
   interactionBound = true;
+
   const handler = (e) => {
     // 点到音乐按钮本身时交给按钮 click 处理
     if (e.target && e.target.closest && e.target.closest('#soundBtn')) {
       window.removeEventListener('pointerdown', handler);
+      interactionBound = false;
       return;
     }
+
     window.removeEventListener('pointerdown', handler);
+    interactionBound = false;
+
     if (!userStopped && audio.paused) {
       audio.play().then(() => {
         refreshBtn(true);
       }).catch(() => {});
     }
   };
+
   window.addEventListener('pointerdown', handler);
 }
 
-/* 页面加载后自动尝试播放 */
 function tryAutoPlay() {
   if (userStopped) {
     refreshBtn(false);
     return;
   }
+
   audio.play().then(() => {
     refreshBtn(true);
   }).catch(() => {
-    // 浏览器拦截了自动播放，等用户第一次点击页面
     refreshBtn(false);
+    tip('浏览器限制自动播放，点击页面任意位置开启自然音');
     waitForFirstInteraction();
   });
 }
@@ -358,7 +405,7 @@ btn.addEventListener('click', async () => {
   }
 });
 
-/* 启动：默认自动播放 */
+/* 启动：默认自动尝试播放 */
 tryAutoPlay();
 </script>
 </body>
